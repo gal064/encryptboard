@@ -1,61 +1,56 @@
 import AppKit
 
 protocol ListViewDelegate: AnyObject {
-    func listSelectionChanged()
+    func listHovered(_ index: Int)
     func listActivated(_ index: Int)
 }
 
 /// Draws the rows itself: one line each, no per-row views, no animation. Content is hidden
 /// from the accessibility tree so automation tools cannot read it.
+/// The panel uses two: history (scrolls) and pins (fixed at the bottom). Indexes are global
+/// across both: this view's first row has index `firstIndex`.
 final class ListView: NSView {
     static let rowHeight: CGFloat = 24
-    static let dividerHeight: CGFloat = 9
 
     weak var delegate: ListViewDelegate?
     private(set) var rows: [ClipItem] = []
-    /// Index of the first pinned row; rows before it are unpinned.
-    private(set) var pinnedStart = 0
+    private(set) var firstIndex = 0
+    /// Pins show their ⌘letter; history rows show ⌘1–⌘9.
+    var showsPinLetters = false
     private var thumbnails: [UUID: NSImage] = [:]
-    var emptyText = "No items"
+    var emptyText = ""
 
+    /// Global index of the selected row (may belong to the other list).
     var selected = -1 {
-        didSet {
-            guard selected != oldValue else { return }
-            needsDisplay = true
-            delegate?.listSelectionChanged()
-        }
+        didSet { if selected != oldValue { needsDisplay = true } }
     }
 
     override var isFlipped: Bool { true }
     override func isAccessibilityElement() -> Bool { false }
     override func accessibilityChildren() -> [Any]? { [] }
 
-    func setRows(_ rows: [ClipItem], pinnedStart: Int) {
+    func setRows(_ rows: [ClipItem], firstIndex: Int) {
         self.rows = rows
-        self.pinnedStart = pinnedStart
-        setFrameSize(NSSize(width: frame.width, height: max(contentHeight, Self.rowHeight)))
+        self.firstIndex = firstIndex
+        setFrameSize(NSSize(width: frame.width, height: max(CGFloat(rows.count) * Self.rowHeight, Self.rowHeight)))
         needsDisplay = true
     }
 
     func clearCache() { thumbnails = [:] }
 
-    var contentHeight: CGFloat {
-        CGFloat(rows.count) * Self.rowHeight + (hasDivider ? Self.dividerHeight : 0)
+    private func contains(_ index: Int) -> Bool { index >= firstIndex && index < firstIndex + rows.count }
+
+    private func rowRect(_ index: Int) -> NSRect {
+        NSRect(x: 0, y: CGFloat(index - firstIndex) * Self.rowHeight, width: bounds.width, height: Self.rowHeight)
     }
 
-    private var hasDivider: Bool { pinnedStart > 0 && pinnedStart < rows.count }
-
-    func rowRect(_ index: Int) -> NSRect {
-        let divider = hasDivider && index >= pinnedStart ? Self.dividerHeight : 0
-        return NSRect(x: 0, y: CGFloat(index) * Self.rowHeight + divider, width: bounds.width, height: Self.rowHeight)
-    }
-
-    func index(at point: NSPoint) -> Int? {
-        rows.indices.first { rowRect($0).contains(point) }
+    private func index(at point: NSPoint) -> Int? {
+        let row = Int(point.y / Self.rowHeight)
+        return point.y >= 0 && rows.indices.contains(row) ? firstIndex + row : nil
     }
 
     func scrollToSelection() {
-        guard rows.indices.contains(selected) else { return }
+        guard contains(selected) else { return }
         scrollToVisible(rowRect(selected))
     }
 
@@ -75,19 +70,14 @@ final class ListView: NSView {
             (emptyText as NSString).draw(at: NSPoint(x: 12, y: 4), withAttributes: attributes)
             return
         }
-        if hasDivider {
-            let y = CGFloat(pinnedStart) * Self.rowHeight + Self.dividerHeight / 2
-            NSColor.separatorColor.setFill()
-            NSRect(x: 10, y: y, width: bounds.width - 20, height: 1).fill()
-        }
-        for index in rows.indices {
+        for index in firstIndex ..< firstIndex + rows.count {
             let rect = rowRect(index)
             if rect.intersects(dirtyRect) { drawRow(index, in: rect) }
         }
     }
 
     private func drawRow(_ index: Int, in rect: NSRect) {
-        let item = rows[index]
+        let item = rows[index - firstIndex]
         let isSelected = index == selected
         if isSelected {
             NSColor.selectedContentBackgroundColor.setFill()
@@ -105,7 +95,7 @@ final class ListView: NSView {
             x += width + 6
         }
 
-        let shortcut = shortcutLabel(index)
+        let shortcut = showsPinLetters ? item.pin.map { "⌘\($0.uppercased())" } ?? "" : index < 9 ? "⌘\(index + 1)" : ""
         let shortcutWidth: CGFloat = shortcut.isEmpty ? 0 : 34
         if !shortcut.isEmpty {
             let attributes: [NSAttributedString.Key: Any] = [.font: Self.shortcutFont, .foregroundColor: secondary]
@@ -119,11 +109,6 @@ final class ListView: NSView {
         ]
         let titleRect = NSRect(x: x, y: rect.minY + 3, width: rect.maxX - x - 12 - shortcutWidth, height: 18)
         (title as NSString).draw(with: titleRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
-    }
-
-    private func shortcutLabel(_ index: Int) -> String {
-        if index >= pinnedStart, let pin = rows[index].pin { return "⌘\(pin.uppercased())" }
-        return index < pinnedStart && index < 9 ? "⌘\(index + 1)" : ""
     }
 
     private func thumbnail(for item: ClipItem) -> NSImage? {
@@ -147,7 +132,7 @@ final class ListView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        if let index = index(at: convert(event.locationInWindow, from: nil)) { selected = index }
+        if let index = index(at: convert(event.locationInWindow, from: nil)) { delegate?.listHovered(index) }
     }
 
     /// The panel is movable by its background; a click on a row must paste, not drag.

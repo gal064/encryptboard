@@ -1,0 +1,35 @@
+# Pushing a tag like v1.0.0 builds the ad-hoc app and publishes it as a GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build
+        run: scripts/build.sh adhoc
+
+      - name: Package
+        run: |
+          cd build/adhoc
+          ditto -c -k --keepParent Encryptboard.app Encryptboard.zip
+          shasum -a 256 Encryptboard.zip > Encryptboard.zip.sha256
+          cat Encryptboard.zip.sha256
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/adhoc/Encryptboard.zip build/adhoc/Encryptboard.zip.sha256 \
+            --title "Encryptboard $GITHUB_REF_NAME" --generate-notes

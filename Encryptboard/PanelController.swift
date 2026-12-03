@@ -1,21 +1,38 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// The ⇧⌘C window: search field on top, history below, pins at the bottom.
+/// The ⇧⌘C window: search field on top, history below, pins fixed at the bottom.
 final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, ListViewDelegate {
     private static let width: CGFloat = 450
     private static let searchHeight: CGFloat = 36
     private static let maxVisibleRows = 18
+    /// Pins beyond this scroll inside their own section.
+    private static let maxVisiblePins = 8
+    private static let gap: CGFloat = 9 // around the divider above the pins
 
     private let store: Store
     private let onPaste: (ClipItem) -> Void
     private let panel: FloatingPanel
     private let search = SearchField()
-    private let scrollView = NSScrollView()
-    private let list = ListView()
+    private let historyScroll = NSScrollView()
+    private let history = ListView()
+    private let pinsScroll = NSScrollView()
+    private let pins = ListView()
     private let preview = PreviewPanel()
     private let separator = NSBox()
+    private let pinsDivider = NSBox()
     private var previewTimer: Timer?
+
+    /// History rows then pinned rows; indexes are shared by both lists.
+    private var rows: [ClipItem] = []
+    private var pinnedStart = 0
+    private var selected = -1 {
+        didSet {
+            history.selected = selected
+            pins.selected = selected
+            if selected != oldValue { schedulePreview() }
+        }
+    }
 
     var isVisible: Bool { panel.isVisible }
 
@@ -34,22 +51,22 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
         panel.contentView = background
 
         search.delegate = self
-        search.autoresizingMask = [.width, .minYMargin]
         background.addSubview(search)
-
-        separator.boxType = .separator
-        separator.autoresizingMask = [.width, .minYMargin]
-        background.addSubview(separator)
-
-        list.delegate = self
-        list.frame = NSRect(x: 0, y: 0, width: Self.width, height: ListView.rowHeight)
-        list.autoresizingMask = [.width]
-        scrollView.documentView = list
-        scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.autoresizingMask = [.width, .height]
-        background.addSubview(scrollView)
+        for box in [separator, pinsDivider] {
+            box.boxType = .separator
+            background.addSubview(box)
+        }
+        pins.showsPinLetters = true
+        for (scroll, list) in [(historyScroll, history), (pinsScroll, pins)] {
+            list.delegate = self
+            list.frame = NSRect(x: 0, y: 0, width: Self.width, height: ListView.rowHeight)
+            list.autoresizingMask = [.width]
+            scroll.documentView = list
+            scroll.drawsBackground = false
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            background.addSubview(scroll)
+        }
     }
 
     // MARK: - Showing
@@ -59,12 +76,10 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
     func show() {
         search.stringValue = ""
         reload()
-        layout()
-        list.selected = list.rows.isEmpty ? -1 : 0
+        layout(keepTop: false)
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(search)
-        list.scrollToSelection()
-        schedulePreview()
+        selectFirst()
     }
 
     func hide() {
@@ -76,19 +91,25 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
     /// Called on lock: drop everything decrypted that the UI holds.
     func forget() {
         hide()
-        list.setRows([], pinnedStart: 0)
-        list.clearCache()
+        rows = []
+        history.setRows([], firstIndex: 0)
+        pins.setRows([], firstIndex: 0)
+        history.clearCache()
+        pins.clearCache()
     }
 
     /// Refreshes rows after the history changed (new copy while open, pin, delete).
     func refresh() {
         guard isVisible else { return }
-        let selectedID = list.rows.indices.contains(list.selected) ? list.rows[list.selected].id : nil
+        let selectedID = selectedItem?.id
+        let pinCount = store.pinned.count
         reload()
-        let fallback = list.rows.isEmpty ? -1 : max(0, min(list.selected, list.rows.count - 1))
-        list.selected = list.rows.firstIndex { $0.id == selectedID } ?? fallback
-        list.needsDisplay = true
+        if pinCount != visiblePinSlots { layout(keepTop: true) }
+        let fallback = rows.isEmpty ? -1 : max(0, min(selected, rows.count - 1))
+        let index = rows.firstIndex { $0.id == selectedID } ?? fallback
+        selected = index
         schedulePreview() // the row under the selection may be a different item now
+        scrollToSelection()
     }
 
     private func reload() {
@@ -99,32 +120,63 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
         }
         let unpinned = store.unpinned.filter(matches)
         let pinned = store.pinned.filter(matches)
-        list.emptyText = words.isEmpty ? "No items yet" : "No matches"
-        list.setRows(unpinned + pinned, pinnedStart: unpinned.count)
+        rows = unpinned + pinned
+        pinnedStart = unpinned.count
+        history.emptyText = words.isEmpty ? "No items yet" : "No matches"
+        history.setRows(unpinned, firstIndex: 0)
+        pins.setRows(pinned, firstIndex: unpinned.count)
     }
 
-    /// Size for the whole history, so the window does not jump while searching.
-    private func layout() {
-        let rows = min(max(store.items.count, 1), Self.maxVisibleRows)
-        let listHeight = CGFloat(rows) * ListView.rowHeight + ListView.dividerHeight + 6
-        let height = Self.searchHeight + listHeight
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let origin = NSPoint(x: visible.midX - Self.width / 2, y: visible.midY - height / 2 + visible.height / 10)
+    private func selectFirst() {
+        selected = rows.isEmpty ? -1 : 0
+        schedulePreview() // also when the selection index didn't change
+        scrollToSelection()
+    }
+
+    private func scrollToSelection() {
+        history.scrollToSelection()
+        pins.scrollToSelection()
+    }
+
+    private var visiblePinSlots = 0
+
+    /// Sized for the whole history, so the window does not jump while searching.
+    /// `keepTop`: stay in place (pins changed while open) instead of centering on the screen.
+    private func layout(keepTop: Bool) {
+        visiblePinSlots = store.pinned.count
+        let pinRows = min(store.pinned.count, Self.maxVisiblePins)
+        let historyRows = min(max(store.unpinned.count, 1), Self.maxVisibleRows - pinRows)
+        let historyHeight = CGFloat(historyRows) * ListView.rowHeight + 6
+        let pinsHeight = pinRows == 0 ? 0 : CGFloat(pinRows) * ListView.rowHeight + Self.gap
+        let height = Self.searchHeight + historyHeight + pinsHeight
+        let origin: NSPoint
+        if keepTop {
+            origin = NSPoint(x: panel.frame.minX, y: panel.frame.maxY - height)
+        } else {
+            let mouse = NSEvent.mouseLocation
+            let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+            let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            origin = NSPoint(x: visible.midX - Self.width / 2, y: visible.midY - height / 2 + visible.height / 10)
+        }
         panel.setFrame(NSRect(origin: origin, size: NSSize(width: Self.width, height: height)), display: false)
 
         let bounds = panel.contentView!.bounds
         search.frame = NSRect(x: 12, y: bounds.height - Self.searchHeight + 8, width: bounds.width - 24, height: 22)
         separator.frame = NSRect(x: 0, y: bounds.height - Self.searchHeight, width: bounds.width, height: 1)
-        scrollView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - Self.searchHeight - 1)
-        list.setFrameSize(NSSize(width: scrollView.contentSize.width, height: list.frame.height))
+        pinsScroll.isHidden = pinRows == 0
+        pinsDivider.isHidden = pinRows == 0
+        pinsScroll.frame = NSRect(x: 0, y: 3, width: bounds.width, height: max(0, pinsHeight - Self.gap))
+        pinsDivider.frame = NSRect(x: 10, y: pinsHeight - Self.gap / 2, width: bounds.width - 20, height: 1)
+        historyScroll.frame = NSRect(x: 0, y: pinsHeight, width: bounds.width, height: bounds.height - Self.searchHeight - 1 - pinsHeight)
+        for (scroll, list) in [(historyScroll, history), (pinsScroll, pins)] {
+            list.setFrameSize(NSSize(width: scroll.contentSize.width, height: list.frame.height))
+        }
     }
 
     // MARK: - Actions
 
     private var selectedItem: ClipItem? {
-        list.rows.indices.contains(list.selected) ? list.rows[list.selected] : nil
+        rows.indices.contains(selected) ? rows[selected] : nil
     }
 
     private func paste(_ item: ClipItem) {
@@ -133,9 +185,9 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
     }
 
     private func move(_ delta: Int) {
-        guard !list.rows.isEmpty else { return }
-        list.selected = max(0, min(list.rows.count - 1, list.selected + delta))
-        list.scrollToSelection()
+        guard !rows.isEmpty else { return }
+        selected = max(0, min(rows.count - 1, selected + delta))
+        scrollToSelection()
     }
 
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
@@ -163,10 +215,10 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
             break
         }
         if let number = Int(key), (1 ... 9).contains(number) {
-            if number - 1 < list.pinnedStart { paste(list.rows[number - 1]) }
+            if number - 1 < pinnedStart { paste(rows[number - 1]) }
             return true
         }
-        if let item = list.rows.first(where: { $0.pin == key }) {
+        if let item = rows.first(where: { $0.pin == key }) {
             paste(item)
             return true
         }
@@ -222,9 +274,7 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
 
     func controlTextDidChange(_ notification: Notification) {
         reload()
-        list.selected = list.rows.isEmpty ? -1 : 0
-        list.scrollToSelection()
-        schedulePreview()
+        selectFirst()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -240,10 +290,10 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
 
     func windowDidResignKey(_ notification: Notification) { hide() }
 
-    func listSelectionChanged() { schedulePreview() }
+    func listHovered(_ index: Int) { selected = index }
 
     func listActivated(_ index: Int) {
-        if list.rows.indices.contains(index) { paste(list.rows[index]) }
+        if rows.indices.contains(index) { paste(rows[index]) }
     }
 }
 

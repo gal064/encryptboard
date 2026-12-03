@@ -151,7 +151,7 @@ fake ⇧⌘C and press Return to paste history into its own window.
   Search matches the item's text (file names for files); hidden items match only their source app.
 - The clipboard is checked every 0.25 s (a cheap counter read); copies closer together than that
   keep only the last, as in Maccy.
-- 200 unpinned items (`historyLimit`); pins don't count and sit at the bottom below a divider.
+- 200 unpinned items (`historyLimit`); pins don't count and sit in their own section fixed at the bottom (up to 8 rows visible, then it scrolls), so they stay visible however long the history is.
 - Pasting moves the item to the top; copying something already in history moves it to the top.
 - Every row is one line (newlines shown as ⏎, cut off with …); images show a thumbnail.
 - The full item appears beside the list after the selection rests on it for `previewDelayMs`
