@@ -1,0 +1,5 @@
+build/
+*.xcodeproj/
+Encryptboard/Info.plist
+Encryptboard/Encryptboard.entitlements
+.DS_Store

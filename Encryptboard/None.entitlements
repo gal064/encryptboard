@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Entitlements for ad-hoc builds: none. Restricted entitlements such as
+     keychain-access-groups need an Apple-issued provisioning profile. -->
+<plist version="1.0">
+<dict/>
+</plist>

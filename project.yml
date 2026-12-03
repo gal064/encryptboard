@@ -1,0 +1,44 @@
+name: Encryptboard
+options:
+  bundleIdPrefix: dev.encryptboard
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  Encryptboard:
+    type: application
+    platform: macOS
+    sources: [Encryptboard]
+    scheme: {}
+    info:
+      path: Encryptboard/Info.plist
+      properties:
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundleDisplayName: $(PRODUCT_NAME)
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        LSMinimumSystemVersion: "14.0"
+        # Which keychain holds the Secure Enclave key: dataProtection (needs an
+        # Apple-issued profile) or legacy (works with a self-made certificate).
+        EBKeyStore: $(EB_KEY_STORE)
+    entitlements:
+      path: Encryptboard/Encryptboard.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.encryptboard.dev
+        PRODUCT_NAME: Encryptboard
+        EB_KEY_STORE: dataProtection
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: Apple Development
+        GENERATE_INFOPLIST_FILE: NO
+        # Development signing adds get-task-allow, which lets debuggers read memory.
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
