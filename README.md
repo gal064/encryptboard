@@ -43,6 +43,9 @@ xattr -dr com.apple.quarantine /Applications/Encryptboard.app
 
 or open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
+To update, quit Encryptboard, run `rm -rf /Applications/Encryptboard.app`, then the same three
+commands. Your history is kept.
+
 Each release lists the zip's SHA-256 (`Encryptboard.zip.sha256`) if you want to check it.
 
 ### From source
