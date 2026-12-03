@@ -135,3 +135,7 @@ and delete **"Encryptboard key"** in Keychain Access.
   throwaway install.
 - Releases: pushing a tag like `v1.0.0` builds the app on GitHub Actions and publishes
   `Encryptboard.zip` on the Releases page.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
