@@ -179,7 +179,8 @@ which turns off the fake-input filter and screen-capture exclusion, so automated
 see the UI, and keeps its key record in a file instead of the keychain, so QA never meets a
 keychain prompt. It is signed with the Apple Development certificate when present so its
 Accessibility grant survives rebuilds (`EB_QA_IDENTITY=-` signs ad-hoc). It is never installed,
-and `scripts/build.sh` refuses to output any other build containing the QA marker. Security QA
+and `scripts/build.sh` refuses to output any other build containing the QA marker.
+After QA, remove its permission entries: `tccutil reset All dev.encryptboard.qa`. Security QA
 runs against the ad-hoc build.
 
 ## D15. Known leaks accepted
