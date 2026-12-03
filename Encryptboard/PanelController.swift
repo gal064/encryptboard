@@ -194,7 +194,13 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSWindowDelegate, Li
             switch item.kind {
             case .image:
                 image = contents.values.lazy.compactMap { NSImage(data: $0) }.first
-            case .text, .file:
+            case .file:
+                // An image file previews as the image; other files as their names.
+                let first = contents[ClipboardWatcher.fileURLsType].flatMap { String(data: $0, encoding: .utf8) }?
+                    .split(separator: "\n").first.flatMap { URL(string: String($0)) }
+                image = first.flatMap { ClipboardWatcher.image(atFile: $0, maxPixels: 1200) }
+                if image == nil { text = item.title }
+            case .text:
                 text = contents[NSPasteboard.PasteboardType.string.rawValue].flatMap { String(data: $0, encoding: .utf8) } ?? item.title
             }
         }

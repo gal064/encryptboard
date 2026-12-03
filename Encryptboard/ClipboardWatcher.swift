@@ -1,5 +1,7 @@
 import AppKit
 import CryptoKit
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Polls the general pasteboard (macOS has no change notification) and turns each new copy
 /// into contents + metadata.
@@ -67,6 +69,7 @@ final class ClipboardWatcher {
             primary = Data(fileURLs.map(\.absoluteString).joined(separator: "\n").utf8)
             contents[Self.fileURLsType] = primary
             title = fileURLs.map(\.lastPathComponent).joined(separator: ", ")
+            if let picture = Self.image(atFile: fileURLs[0], maxPixels: 192) { thumbnail = Self.thumbnail(picture) }
         } else if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Text wins over images: Office apps attach a picture of the copied text.
             kind = .text
@@ -112,6 +115,18 @@ final class ClipboardWatcher {
     static func singleLine(_ text: String) -> String {
         let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         return String(lines.filter { !$0.isEmpty }.joined(separator: " ⏎ ").prefix(2000))
+    }
+
+    /// A downsampled image of an image file (nil for other files), without decoding it in full.
+    static func image(atFile url: URL, maxPixels: Int) -> NSImage? {
+        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+              ] as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 
     /// Small PNG for the list row (row images are drawn 18 points tall).
