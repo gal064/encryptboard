@@ -22,16 +22,20 @@ automation access) reading your clipboard history.
 - The live clipboard. Whatever is on the clipboard right now is readable by every app; that is
   true without a clipboard manager. Encryptboard clears password-manager items a second after
   pasting them.
-- Root or kernel-level malware, or someone who has your login password and your unlocked Mac.
+- Root or kernel-level malware, or someone who has your login password.
+- Someone at your unlocked Mac (including the grace period before macOS asks for the password)
+  once history is unlocked: it stays unlocked until you choose Lock or quit (D16).
 - The app you paste into.
-- Tampering with settings in UserDefaults (availability only, see D13).
+- Tampering with settings in UserDefaults (availability, and switching off an idle lock you turned
+  on; see D13, D16).
 - Rolling `index.enc` back to an older copy, or replaying old item files (brings back deleted
   items; the attacker still cannot read them).
 - A program you allow at a keychain prompt can read the key record and then plant its own keys
   (D7). The prompt's name proves nothing (a re-signed copy shows the same one): approve it only
   right after you ran `scripts/install.sh`, and deny it at any other time.
-- A fake ⇧⌘C opens the panel while history is unlocked (D8). Nothing can be read or selected
-  that way, but a real Return you press next pastes the top item into the app in front.
+- A fake ⇧⌘C opens the panel while history is unlocked, which after the first unlock is the
+  whole session (D8, D16). Nothing can be read or selected that way, but your next real Return,
+  mouse move or click acts on the panel and can paste an item into the app in front.
 - Approving an unexpected keychain prompt after a program overwrote the key record (D3): from
   then on that program may read new copies.
 - dev mode only: anyone who can sign code with your Apple Development identity can build an

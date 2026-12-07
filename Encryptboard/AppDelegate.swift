@@ -141,13 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Auto-lock
 
+    /// Only the optional idle timer locks (D16); screen lock, sleep and user switching don't.
     private func observeLockEvents() {
-        let lockNow: (Notification) -> Void = { [weak self] _ in self?.lock() }
-        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main, using: lockNow)
-        let workspace = NSWorkspace.shared.notificationCenter
-        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main, using: lockNow)
-        workspace.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main, using: lockNow)
-
         let idle = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             guard let self, self.vault.isUnlocked, !self.panel.isVisible else { return }
             let minutes = Settings.idleLockMinutes

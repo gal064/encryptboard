@@ -89,9 +89,10 @@ take over Encryptboard's key.
 | Esc, ⌘W | Close |
 
 The menu-bar menu has **Lock**, **Clear History…** (pins are kept), **Launch at Login** and
-**Quit**. History locks when your screen locks, when the Mac sleeps, and after 60 minutes
-without opening the panel. Copies made while locked are still saved, and are encrypted with a
-key that needs Touch ID to read.
+**Quit**. The first time you open history after launch, it asks for Touch ID (or your
+password); history then stays unlocked until you choose **Lock** or Encryptboard quits
+(`idleLockMinutes` adds an idle lock). Copies made while
+locked are still saved, and are encrypted with a key that needs Touch ID to read.
 
 Optional settings: `defaults write dev.encryptboard.app historyLimit 500` (also
 `previewDelayMs`, `idleLockMinutes`).
@@ -109,7 +110,8 @@ Optional settings: `defaults write dev.encryptboard.app historyLimit 500` (also
   so there's no signing key anyone could misuse to build an impostor that the keychain trusts.
 
 It can't protect whatever is on the clipboard right now (any app can read that, with or without
-a clipboard manager), the app you paste into, or a Mac whose login password an attacker has.
+a clipboard manager), the app you paste into, a Mac whose login password an attacker has, or
+someone at the Mac while it is unlocked.
 The full threat model and the security test results are in
 [docs/SECURITY.md](docs/SECURITY.md); design decisions are in
 [docs/DECISIONS.md](docs/DECISIONS.md).

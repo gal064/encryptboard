@@ -9,7 +9,7 @@ enum Settings {
         defaults.register(defaults: [
             "historyLimit": 200,
             "previewDelayMs": 200,
-            "idleLockMinutes": 60,
+            "idleLockMinutes": 0, // off: unlock once per launch (D16)
         ])
     }
 
@@ -17,7 +17,7 @@ enum Settings {
     static var historyLimit: Int { max(1, defaults.integer(forKey: "historyLimit")) }
     /// How long the selection must rest on an item before its full preview appears.
     static var previewDelay: TimeInterval { Double(max(0, defaults.integer(forKey: "previewDelayMs"))) / 1000 }
-    /// Lock after this many minutes without using the panel. 0 disables the idle lock.
+    /// Lock after this many minutes without using the panel. 0 (the default) disables the idle lock.
     static var idleLockMinutes: Int { max(0, defaults.integer(forKey: "idleLockMinutes")) }
 
     static let pollInterval: TimeInterval = 0.25 // copies closer together than this keep only the last

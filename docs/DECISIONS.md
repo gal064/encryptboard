@@ -127,7 +127,7 @@ fake ⇧⌘C and press Return to paste history into its own window.
   accessibility children. Automation tools see an empty window.
 - **Cost:** no VoiceOver support.
 
-## D10. Locking
+## D10. Locking (replaced by D16)
 
 - Locks on screen lock, sleep, fast user switching, and after `idleLockMinutes` (default 60)
   without using the panel. Locking drops the master key, the decrypted index and cached
@@ -188,3 +188,25 @@ runs against the ad-hoc build.
 File sizes reveal the approximate length of each item (ciphertext = plaintext + a fixed
 overhead), and inbox file names carry the copy time. Padding was judged not worth the
 complexity for a local clipboard history.
+
+## D16. Unlock once per launch (replaces D10, amends D13)
+
+- History locks only from the menu, on quit (the master key lives only in memory), and after
+  `idleLockMinutes` without using the panel if that is set (default 0, off). Locking drops the
+  master key, the decrypted index and cached thumbnails. The first open after launch, or after
+  a lock, asks for Touch ID or the login password.
+- Screen lock, sleep and fast user switching no longer lock.
+- **Why:** Encryptboard defends against software running as you (malware, remote execution,
+  AI agents, scripts), not people at the keyboard. Whoever can use your Mac unlocked can do far worse than read the clipboard, so
+  keeping people out is the job of the Mac's own lock, and Encryptboard assumes anyone using
+  the Mac can see history. Against programs, the prompt that matters is the first one: it
+  guards the Secure Enclave key. Unlocked history is covered by D8, D9 and the hardened
+  runtime. The extra locks prompted many times a day for none of this.
+- **Cost:**
+  - Anyone using your Mac while it is unlocked can open history with ⇧⌘C, including during the
+    grace period before macOS asks for the password and after Apple Watch unlock.
+  - The fake ⇧⌘C of D8 now works for the whole session, so for programs with Accessibility
+    access, unlocked history rests on the D8 and D9 assumptions all day (SECURITY.md, both not
+    yet verified).
+  - D13 amended: a program can set `idleLockMinutes 0` and so switch off an idle lock you
+    turned on.
